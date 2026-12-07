@@ -407,7 +407,17 @@ fn truncate(
     let mode = match size_string {
         Some(string) => match parse_mode_and_size(string) {
             Err(error) => {
-                let message = translate!("truncate-error-invalid-number", "error" => &error);
+                let operand = string.trim().quote();
+                let detail = match &error {
+                    ParseSizeError::InvalidSuffix(_) | ParseSizeError::ParseFailure(_) => {
+                        operand.to_string()
+                    }
+                    ParseSizeError::SizeTooBig(_) => {
+                        translate!("truncate-error-value-too-large-arg", "arg" => operand)
+                    }
+                    ParseSizeError::PhysicalMem(_) => error.to_string(),
+                };
+                let message = translate!("truncate-error-invalid-number", "error" => detail);
                 return Err(error.size_value_error(
                     diag_args,
                     &OptionValue::new(string, 's', "size"),

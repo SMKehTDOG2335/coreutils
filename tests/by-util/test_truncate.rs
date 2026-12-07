@@ -291,6 +291,38 @@ fn test_invalid_numbers() {
 }
 
 #[test]
+fn test_invalid_size_preserves_modifier() {
+    for modifier in ['+', '-', '<', '>', '/', '%'] {
+        let value = format!("{modifier}5f");
+        new_ucmd!()
+            .args(&["--size", &value, "file"])
+            .fails_with_code(1)
+            .stderr_contains(format!("Invalid number: '{value}'"));
+    }
+}
+
+#[test]
+fn test_out_of_range_size_preserves_modifier() {
+    new_ucmd!()
+        .args(&["--size", "-1Y", "file"])
+        .fails_with_code(1)
+        .stderr_contains("Invalid number: '-1Y': Value too large for defined data type");
+}
+
+#[cfg(all(feature = "feat_diagnostics", not(wasi_runner)))]
+#[test]
+fn test_invalid_size_diagnostic_preserves_modifier_and_span() {
+    let result = new_ucmd!()
+        .env("UUTILS_DIAG", "always")
+        .args(&["--size=+2Zx", "probe"])
+        .fails_with_code(1);
+    let stderr = result.stderr_as_displayed();
+    assert!(stderr.contains("Invalid number: '+2Zx'"), "{stderr}");
+    assert!(stderr.contains("truncate:1:19"), "{stderr}");
+    assert!(stderr.contains("not a known unit"), "{stderr}");
+}
+
+#[test]
 fn test_reference_file_not_found() {
     new_ucmd!()
         .args(&["-r", "a", "b"])
