@@ -60,6 +60,65 @@ fn test_touch_default() {
 }
 
 #[test]
+fn test_touch_repeated_time_selectors() {
+    let scenario = TestScenario::new(util_name!());
+    let at = &scenario.fixtures;
+    let file = "repeated-time";
+    at.touch(file);
+    let access = FileTime::from_unix_time(7, 0);
+    let modified = FileTime::from_unix_time(8, 0);
+    set_file_times(at, file, modified, modified);
+
+    scenario
+        .ucmd()
+        .args(&["-aa", "--time=use", "--time=atim", "-d", "@7", file])
+        .succeeds()
+        .no_stderr();
+    assert_eq!(get_file_times(at, file), (access, modified));
+
+    let both = FileTime::from_unix_time(9, 0);
+    scenario
+        .ucmd()
+        .args(&["--time=access", "--time=modify", "-d", "@9", file])
+        .succeeds()
+        .no_stderr();
+    assert_eq!(get_file_times(at, file), (both, both));
+}
+
+#[test]
+fn test_touch_repeated_sources_use_the_last_value() {
+    let scenario = TestScenario::new(util_name!());
+    let at = &scenario.fixtures;
+    let file = "repeated-source";
+
+    scenario
+        .ucmd()
+        .args(&["-d", "@5", "--date=@7", file])
+        .succeeds()
+        .no_stderr();
+    let date = FileTime::from_unix_time(7, 0);
+    assert_eq!(get_file_times(at, file), (date, date));
+
+    scenario
+        .ucmd()
+        .env("TZ", "UTC")
+        .args(&["-t", "202001010101", "-t", "202012312359", file])
+        .succeeds()
+        .no_stderr();
+    let stamp = str_to_filetime("%Y%m%d%H%M", "202012312359");
+    assert_eq!(get_file_times(at, file), (stamp, stamp));
+
+    at.touch("reference");
+    set_file_times(at, "reference", date, stamp);
+    scenario
+        .ucmd()
+        .args(&["-r", "missing", "--reference=reference", file])
+        .succeeds()
+        .no_stderr();
+    assert_eq!(get_file_times(at, file), (date, stamp));
+}
+
+#[test]
 fn test_touch_no_create_file_absent() {
     let (at, mut ucmd) = at_and_ucmd!();
     let file = "test_touch_no_create_file_absent";

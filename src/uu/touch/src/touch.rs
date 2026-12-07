@@ -282,6 +282,7 @@ pub fn uu_app() -> Command {
         .about(translate!("touch-about"))
         .override_usage(format_usage(&translate!("touch-usage")))
         .infer_long_args(true)
+        .args_override_self(true)
         .disable_help_flag(true)
         .arg(
             Arg::new(options::HELP)
@@ -351,6 +352,7 @@ pub fn uu_app() -> Command {
                 .long(options::TIME)
                 .help(translate!("touch-help-time"))
                 .value_name("WORD")
+                .action(ArgAction::Append)
                 .value_parser(ShortcutValueParser::new([
                     PossibleValue::new("atime").alias("access").alias("use"),
                     PossibleValue::new("mtime").alias("modify"),
@@ -580,25 +582,19 @@ fn touch_file(
 /// - If `-m` is passed but not `-a`, only modification time is changed
 /// - If neither or both are passed, both times are changed
 fn determine_atime_mtime_change(matches: &ArgMatches) -> ChangeTimes {
-    // If `--time` is given, Some(true) if equivalent to `-a`, Some(false) if equivalent to `-m`
-    // If `--time` not given, None
-    let time_access_only = if matches.contains_id(options::TIME) {
-        matches
-            .get_one::<String>(options::TIME)
-            .map(|time| time.contains("access") || time.contains("atime") || time.contains("use"))
-    } else {
-        None
-    };
-
-    let atime_only = matches.get_flag(options::ACCESS) || time_access_only.unwrap_or_default();
-    let mtime_only = matches.get_flag(options::MODIFICATION) || !time_access_only.unwrap_or(true);
-
-    if atime_only && !mtime_only {
-        ChangeTimes::AtimeOnly
-    } else if mtime_only && !atime_only {
-        ChangeTimes::MtimeOnly
-    } else {
-        ChangeTimes::Both
+    let mut atime = matches.get_flag(options::ACCESS);
+    let mut mtime = matches.get_flag(options::MODIFICATION);
+    if let Some(times) = matches.get_many::<String>(options::TIME) {
+        for time in times {
+            // ShortcutValueParser resolves aliases and abbreviations to canonical names.
+            atime |= time == "atime";
+            mtime |= time == "mtime";
+        }
+    }
+    match (atime, mtime) {
+        (true, false) => ChangeTimes::AtimeOnly,
+        (false, true) => ChangeTimes::MtimeOnly,
+        _ => ChangeTimes::Both,
     }
 }
 
